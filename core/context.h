@@ -14,6 +14,7 @@
 #include "atomic.hpp"
 #include "bitset.hpp"
 #include "core/async_event.hpp"
+#include "core/mix_order.hpp"
 #include "flexarray.hpp"
 #include "opthelper_macros.hpp"
 #include "ringbuffer.hpp"
@@ -118,6 +119,14 @@ struct ContextBase {
     using VoiceArray = al::FlexArray<Voice*>;
     al::atomic_unique_ptr<VoiceArray> mVoices;
     std::atomic<std::size_t> mActiveVoiceCount;
+
+    /* Deterministic per-frame "source-ID / priority / mix-slot" table. It is
+     * rebuilt from the active voices and sorted before the frame's voices are
+     * mixed; the backing storage is reused across frames. Driven only by the
+     * device mix thread.
+     */
+    MixOrderTable mMixOrder;
+    std::uint32_t mMixSlotCapacity{256u};
 
     void allocVoices(std::size_t addcount);
     [[nodiscard]] auto getVoicesSpan() const noexcept LIFETIMEBOUND -> std::span<Voice*>

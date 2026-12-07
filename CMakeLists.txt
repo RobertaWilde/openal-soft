@@ -863,6 +863,7 @@ set(CORE_SRCS
     core/logging.cpp
     core/mastering.cpp
     core/mixer.cpp
+    core/mix_order.cpp
     core/storage_formats.cpp
     core/tsmefilter.cpp
     core/uhjfilter.cpp
@@ -904,6 +905,7 @@ set(CORE_HDRS
     core/mastering.h
     core/mixer.hpp
     core/mixparams.hpp
+    core/mix_order.hpp
     core/resampler_limits.hpp
     core/storage_formats.hpp
     core/tsmefilter.hpp
@@ -940,6 +942,7 @@ if(HAVE_CXXMODULES)
         core/logging.cppm
         core/mixer.cppm
         core/mixparams.cppm
+        core/mix_order.cppm
         core/storage_formats.cppm
         core/tsmefilter.cppm
         core/uhjfilter.cppm
@@ -2424,3 +2427,19 @@ add_custom_target(clang-tidy-check
 if(ALSOFT_TESTS)
 add_subdirectory(tests)
 endif()
+
+# Deterministic mix-order table unit checks plus the 256-source/1ms
+# performance gate. This target is dependency-free (it compiles the ordering
+# module directly) so it runs even when GoogleTest/network is unavailable.
+add_executable(mix_order_check
+    tests/mix_order_check.cpp
+    core/mix_order.cpp)
+target_include_directories(mix_order_check PRIVATE ${OpenAL_SOURCE_DIR})
+set_target_properties(mix_order_check PROPERTIES ${ALSOFT_STD_VERSION_PROPS})
+if(NOT MSVC)
+    target_compile_options(mix_order_check PRIVATE
+        -Wall -Wextra -Wshadow -Wconversion -Wpedantic -Wold-style-cast)
+endif()
+find_package(Threads REQUIRED)
+target_link_libraries(mix_order_check PRIVATE Threads::Threads)
+add_test(NAME mix_order_check COMMAND mix_order_check)

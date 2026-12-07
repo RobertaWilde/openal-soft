@@ -1,0 +1,17 @@
+{
+  "root": "/home/dev/feedback/uid72148",
+  "B": "/home/dev/feedback/uid72148",
+  "sha": "a9b895780bd72054afb1ea67510c8192aeba858b",
+  "wslDistro": "Ubuntu-26.04",
+  "source": {
+    "owner": "kcat",
+    "repo": "openal-soft",
+    "sha": "a9b895780bd72054afb1ea67510c8192aeba858b"
+  },
+  "fork": {
+    "owner": "RobertaWilde",
+    "repo": "openal-soft",
+    "cloneUrl": "https://github.com/RobertaWilde/openal-soft.git"
+  },
+  "at": "2026-12-07T17:25:32.437Z"
+}

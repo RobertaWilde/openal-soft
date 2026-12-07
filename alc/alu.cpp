@@ -25,7 +25,9 @@
 #include "core/bufferline.h"
 #include "core/filters/biquad.h"
 #include "core/filters/nfc.h"
+#include "core/logging.h"
 #include "core/mastering.h"
+#include "core/mix_order.hpp"
 #include "core/resampler_limits.hpp"
 #include "core/voice_change.h"
 #include "vecmat.h"
@@ -58,6 +60,7 @@ import core.mixer;
 import core.mixer.defs;
 import core.mixer.hrtfdefs;
 import core.mixparams;
+import core.mix_order;
 import core.storage_formats;
 import core.uhjfilter;
 import core.voice;
@@ -2230,6 +2233,55 @@ void ProcessParamUpdates(ContextBase *const ctx, std::span<EffectSlotBase*const>
     IncrementRef(ctx->mUpdateCount);
 }
 
+/* Map a live voice to its deterministic priority class from its buffer/voice
+ * flags. The class is one input to the table's priority calculation; the
+ * other is the listener-relative distance.
+ */
+[[nodiscard]] auto MixSourceTypeForVoice(Voice const *const voice) noexcept -> MixSourceType
+{
+    if(voice->mFlags.test(VoiceFlag::IsCallback))
+        return MixSourceType::Callback;
+    if(IsAmbisonic(voice->mFmtChannels) || voice->mFlags.test(VoiceFlag::IsAmbisonic))
+        return MixSourceType::Ambisonic;
+    if(voice->mFlags.test(VoiceFlag::IsStatic))
+        return MixSourceType::Static;
+    return MixSourceType::Generic;
+}
+
+/* Listener-relative distance in OpenAL units. Head-relative sources already
+ * store positions relative to the listener (at the origin). Orientation does
+ * not affect distance, so the listener rotation matrix is not applied.
+ */
+[[nodiscard]] auto MixVoiceDistance(Voice const *const voice, ContextBase const *const ctx) noexcept
+    -> float
+{
+    auto const &position = voice->mProps.Position;
+    auto dx = position[0];
+    auto dy = position[1];
+    auto dz = position[2];
+    if(!voice->mProps.HeadRelative)
+    {
+        dx -= ctx->mParams.Position[0];
+        dy -= ctx->mParams.Position[1];
+        dz -= ctx->mParams.Position[2];
+    }
+    return std::sqrt(dx*dx + dy*dy + dz*dz);
+}
+
+/* The deep determinism re-check re-sorts a copy of the frame table. It is
+ * opt-in (via __ALSOFT_MIX_ORDER_VERIFY=1) so production frames pay only for
+ * the structural verification performed inside MixOrderTable::finalize.
+ */
+[[nodiscard]] auto MixOrderDeepVerifyEnabled() noexcept -> bool
+{
+    static bool const enabled = []() noexcept -> bool
+    {
+        auto const value = al::getenv("__ALSOFT_MIX_ORDER_VERIFY");
+        return value.has_value() && al::ci_equal(*value, "1"sv);
+    }();
+    return enabled;
+}
+
 void ProcessContexts(DeviceBase const *const device, unsigned const SamplesToDo) noexcept
     NONBLOCKING
 {
@@ -2253,13 +2305,66 @@ void ProcessContexts(DeviceBase const *const device, unsigned const SamplesToDo)
             | std::views::transform(&MixParams::Buffer) | std::views::join | std::views::join,
             0.0f);
 
-        /* Process voices that have a playing source. */
-        std::ranges::for_each(voices, [ctx,curtime,SamplesToDo](Voice *voice)
+        /* Build this frame's deterministic "source-ID / priority / mix-slot"
+         * table from the active voices and sort it BEFORE mixing. The table is
+         * kept in source-ID ascending order (the mixer visit order), while
+         * priority (type + distance, source ID tie-break) assigns mix slots by
+         * admission rank. This makes the additive mix sequence independent of
+         * voice-array layout and concurrent source deletion timing.
+         */
+        MixOrderTable &mixOrder = ctx->mMixOrder;
+        mixOrder.setSlotCapacity(ctx->mMixSlotCapacity);
+        mixOrder.clear();
+
+        for(Voice *const voice : voices)
         {
-            if(auto const vstate = voice->mPlayState.load(std::memory_order_acquire);
-                vstate != Voice::Stopped && vstate != Voice::Pending)
-                voice->mix(vstate, ctx, curtime, SamplesToDo);
-        });
+            auto const sourceId = voice->mSourceID.load(std::memory_order_relaxed);
+            if(sourceId == 0u)
+                continue;
+            auto const vstate = voice->mPlayState.load(std::memory_order_acquire);
+            if(vstate == Voice::Stopped || vstate == Voice::Pending)
+                continue;
+
+            mixOrder.addSource(sourceId, MixSourceTypeForVoice(voice),
+                MixVoiceDistance(voice, ctx), voice);
+        }
+
+        MixOrderReport const orderReport = mixOrder.finalize();
+        if(!orderReport.consistent)
+        {
+            ERR("Mix order consistency check failed: active={} admitted={} "
+                "deferred={} orderValid={} idsUnique={} slotsUnique={} "
+                "slotsInRange={} assignmentValid={} capacityRespected={}",
+                orderReport.activeCount, orderReport.admittedCount,
+                orderReport.deferredCount, orderReport.orderValid,
+                orderReport.idsUnique, orderReport.slotsUnique,
+                orderReport.slotsInRange, orderReport.assignmentValid,
+                orderReport.capacityRespected);
+        }
+        else if(MixOrderDeepVerifyEnabled() && !mixOrder.checkDeterministic())
+        {
+            WARN("Mix order determinism re-check failed for this frame");
+        }
+
+        /* Mix admitted voices in source-ID table order. Rows without a slot
+         * (slot capacity exhausted by higher-priority sources) are deferred this
+         * frame. Re-validate each entry against concurrent deletion/state
+         * changes between the snapshot and dispatch.
+         */
+        for(MixOrderEntry const &entry : mixOrder.entries())
+        {
+            if(entry.mixSlot == MixSlotInvalid)
+                continue;
+            auto *const voice = static_cast<Voice *>(entry.userData);
+            if(voice == nullptr)
+                continue;
+            if(voice->mSourceID.load(std::memory_order_acquire) != entry.sourceId)
+                continue;
+            auto const vstate = voice->mPlayState.load(std::memory_order_acquire);
+            if(vstate == Voice::Stopped || vstate == Voice::Pending)
+                continue;
+            voice->mix(vstate, ctx, curtime, SamplesToDo);
+        }
 
         /* Process effects. */
         if(!auxslots.empty())

@@ -224,6 +224,18 @@
 #  system can handle.
 #slots = 64
 
+## mix-slots:
+#  Sets the capacity of the per-frame deterministic mix-order table
+#  ("source-ID / priority / mix-slot"). The table is sorted by source ID for
+#  the deterministic mix dispatch order; priority (source class and listener
+#  distance, with source ID as the equal-priority tie-break) ranks mix-slot
+#  admission and numbering. If more sources are active than mix slots, the
+#  lowest-priority rows are deferred for that frame. The default follows the
+#  device's source limit (at least 256), so normal configurations never defer
+#  sources. Set this to a positive value from 1 up to the source limit to
+#  exercise or enforce priority-based slot admission.
+#mix-slots = 256
+
 ## sends:
 #  Limits the number of auxiliary sends allowed per source. Setting this higher
 #  than the default has no effect.

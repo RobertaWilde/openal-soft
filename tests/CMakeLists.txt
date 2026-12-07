@@ -15,8 +15,16 @@ target_link_libraries(OpenAL_Tests PRIVATE
 	GTest::gtest_main
 )
 
+target_include_directories(OpenAL_Tests PRIVATE
+	${OpenAL_SOURCE_DIR}
+	${OpenAL_BINARY_DIR}
+)
+set_target_properties(OpenAL_Tests PROPERTIES ${ALSOFT_STD_VERSION_PROPS})
+
 target_sources(OpenAL_Tests PRIVATE
 example.t.cpp
+mix_order.t.cpp
+${OpenAL_SOURCE_DIR}/core/mix_order.cpp
 )
 
 # This needs to come last

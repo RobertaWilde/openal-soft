@@ -1,0 +1,24 @@
+{
+  "uid": "72148",
+  "harness": "Codex CLI",
+  "snapshotUrl": "https://github.com/RobertaWilde/openal-soft/commit/a9b895780bd72054afb1ea67510c8192aeba858b",
+  "harnessVersion": "codex-cli 0.167.2",
+  "operatingSystem": "Ubuntu 26.04.1 LTS",
+  "operatingSystemCell": [
+    "MacOS/Linux"
+  ],
+  "outputDirectory": "/home/dev/feedback/uid72148",
+  "wslDistro": "Ubuntu-26.04",
+  "B": {
+    "success": true,
+    "side": "B",
+    "distro": "Ubuntu-26.04",
+    "sessionId": "01a24dee-c48d-77e3-b3d0-e100e8eb572d",
+    "turnId": "01a24dee-c4a5-71a3-a255-145c849dad17",
+    "commitSha": "7f9f94cad2cf3aa7f322f55fdf22497b65572f5a",
+    "commitUrl": "https://github.com/RobertaWilde/openal-soft/commit/7f9f94cad2cf3aa7f322f55fdf22497b65572f5a",
+    "remoteBranch": "72148-B",
+    "tracePath": "/home/dev/feedback/uid72148/artifacts/trace.jsonl",
+    "attempts": 1
+  }
+}

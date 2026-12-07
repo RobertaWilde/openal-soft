@@ -295,6 +295,21 @@ void Context::init()
 
     allocVoices(256);
     mActiveVoiceCount.store(64, std::memory_order_relaxed);
+
+    /* Size the deterministic mix-slot table to the device's source capacity
+     * so every active source normally receives a slot. The optional
+     * "mix-slots" configuration tightens the capacity and exercises
+     * priority-based slot admission. Values above the source limit are capped
+     * because no context can have more active source IDs than that limit.
+     */
+    auto mixSlotCapacity = static_cast<std::uint32_t>(mALDevice->SourcesMax);
+    if(auto const cfg = mALDevice->configValue<unsigned>({}, "mix-slots"sv);
+        cfg.has_value() && *cfg > 0u)
+        mixSlotCapacity = std::clamp(static_cast<std::uint32_t>(*cfg), 1u, mixSlotCapacity);
+    mMixSlotCapacity = mixSlotCapacity;
+    mMixOrder.reserve(mALDevice->SourcesMax);
+    mMixOrder.setSlotCapacity(mMixSlotCapacity);
+    TRACE("Deterministic mix-order slot capacity: {}", mMixSlotCapacity);
 }
 
 void Context::deinit()

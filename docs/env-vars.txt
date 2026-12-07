@@ -112,3 +112,16 @@ which some applications make use of to protect against partial updates. In an
 attempt to standardize on that behavior, OpenAL Soft has changed those methods
 accordingly. Setting this to "ignore" restores the previous no-op behavior for
 applications that interact poorly with the new behavior.
+
+__ALSOFT_MIX_ORDER_VERIFY
+Set to "1" to enable the deep result-consistency re-check of the per-frame
+deterministic mix-order table (core/mix_order.hpp). Each frame the table is
+built from the active voices, sorted by source ID for the deterministic mix
+dispatch order, and assigned mix slots by priority (source class plus listener
+distance, with source ID ascending as the equal-priority tie-break) before any
+voice is mixed. The normal per-frame path already
+validates the table invariants and computes an order checksum; enabling this
+variable additionally re-runs the ordering pipeline on a copy and compares the
+canonical plan and checksum. Failures are logged as warnings. The standalone
+`mix_order_check` test (CTest target) covers the ordering rules, all boundary
+cases and the 256-source/1 ms performance gate.
